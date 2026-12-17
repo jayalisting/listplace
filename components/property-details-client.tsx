@@ -41,10 +41,12 @@ import {
   HelpCircle,
   RefreshCw,
   AlertCircle,
+  Play,
 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import WhatsAppIcon from "./whatsapp-icon"
 import PrivateScreenshotGuard from "./private-screenshot-guard"
+import ListingVideoBadge from "./listing-video-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -55,6 +57,13 @@ import PropertyHeader from "@/components/property-header"
 import PropertyShareModal from "@/components/property-share-modal"
 import { getLuxuryPropertyById, LUXURY_PROPERTIES, LuxuryProperty } from "@/lib/luxury-properties"
 import { toPublicListing } from "@/lib/public-listing"
+import {
+  DEFAULT_PROPERTY_FALLBACK_IMAGE,
+  extractYouTubeVideoId,
+  getListingCoverPreview,
+  getYouTubeEmbedUrl,
+  getYouTubeThumbnailUrl,
+} from "@/lib/youtube"
 
 export default function PropertyDetailsClient({
   id,
@@ -372,12 +381,47 @@ export default function PropertyDetailsClient({
     )
   }
 
+  type GalleryMediaItem =
+    | { type: "image"; src: string; altIndex: number }
+    | { type: "youtube"; youtubeId: string; embedUrl: string; thumbnailUrl: string }
+
+  const youtubeId = extractYouTubeVideoId(property.youtubeUrl)
+  const youtubeItem: GalleryMediaItem | null = youtubeId
+    ? {
+        type: "youtube",
+        youtubeId,
+        embedUrl:
+          getYouTubeEmbedUrl(youtubeId) || `https://www.youtube.com/embed/${youtubeId}`,
+        thumbnailUrl:
+          getYouTubeThumbnailUrl(youtubeId) || DEFAULT_PROPERTY_FALLBACK_IMAGE,
+      }
+    : null
+
+  const imageItems: GalleryMediaItem[] = (property.images || []).map((src, idx) => ({
+    type: "image",
+    src,
+    altIndex: idx,
+  }))
+
+  const mediaItems: GalleryMediaItem[] =
+    youtubeItem && property.coverMedia === "youtube"
+      ? [youtubeItem, ...imageItems]
+      : youtubeItem
+      ? [...imageItems, youtubeItem]
+      : imageItems.length > 0
+      ? imageItems
+      : [{ type: "image", src: DEFAULT_PROPERTY_FALLBACK_IMAGE, altIndex: 0 }]
+
+  const safeMediaIndex = currentImageIndex < mediaItems.length ? currentImageIndex : 0
+  const activeMedia = mediaItems[safeMediaIndex] || mediaItems[0]
+  const videoSlideIndex = mediaItems.findIndex((item) => item.type === "youtube")
+
   const nextImage = () => {
-    setCurrentImageIndex((prev) => (prev + 1) % property.images.length)
+    setCurrentImageIndex((prev) => (prev + 1) % mediaItems.length)
   }
 
   const prevImage = () => {
-    setCurrentImageIndex((prev) => (prev - 1 + property.images.length) % property.images.length)
+    setCurrentImageIndex((prev) => (prev - 1 + mediaItems.length) % mediaItems.length)
   }
 
   const handleBookTour = async (e: React.FormEvent) => {
@@ -668,23 +712,41 @@ export default function PropertyDetailsClient({
             {/* High-Resolution Media Gallery */}
             <Card className="overflow-hidden border border-rose-900/20 dark:border-rose-900/40 shadow-xl bg-black rounded-2xl">
               <div
-                onClick={() => setShowLightbox(true)}
-                className="relative aspect-[4/3] sm:aspect-[16/10] bg-gray-950 group cursor-pointer"
+                onClick={() => {
+                  if (activeMedia.type === "image") {
+                    setShowLightbox(true)
+                  }
+                }}
+                className={`relative aspect-[4/3] sm:aspect-[16/10] bg-gray-950 group ${
+                  activeMedia.type === "image" ? "cursor-pointer" : ""
+                }`}
               >
-                <Image
-                  src={property.images[currentImageIndex] || property.images[0]}
-                  alt={`${property.title} — ${property.category} architectural estate in ${property.location || property.city} (Photo ${currentImageIndex + 1})`}
-                  fill
-                  priority
-                  className="object-cover transition-all duration-300 group-hover:scale-[1.02]"
-                  sizes="(max-width: 1024px) 100vw, 66vw"
-                />
+                {activeMedia.type === "youtube" ? (
+                  <iframe
+                    src={activeMedia.embedUrl}
+                    title={`${property.title} — YouTube Property Video Tour`}
+                    className="w-full h-full border-0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                  />
+                ) : (
+                  <>
+                    <Image
+                      src={activeMedia.src}
+                      alt={`${property.title} — ${property.category} architectural estate in ${property.location || property.city} (Photo ${activeMedia.altIndex + 1})`}
+                      fill
+                      priority
+                      className="object-cover transition-all duration-300 group-hover:scale-[1.02]"
+                      sizes="(max-width: 1024px) 100vw, 66vw"
+                    />
 
-                {/* Gentle bottom-only vignette to keep estate bright and vibrant */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/10 pointer-events-none" />
+                    {/* Gentle bottom-only vignette to keep estate bright and vibrant */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/10 pointer-events-none" />
+                  </>
+                )}
 
                 {/* Navigation Arrows */}
-                {property.images.length > 1 && (
+                {mediaItems.length > 1 && (
                   <>
                     <button
                       type="button"
@@ -693,7 +755,7 @@ export default function PropertyDetailsClient({
                         prevImage()
                       }}
                       className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-black/60 hover:bg-black/90 text-white backdrop-blur-md flex items-center justify-center border border-white/30 transition-all shadow-lg active:scale-95 z-20"
-                      aria-label="Previous Image"
+                      aria-label="Previous Media"
                     >
                       <ChevronLeft className="w-5 h-5 text-white" />
                     </button>
@@ -704,15 +766,30 @@ export default function PropertyDetailsClient({
                         nextImage()
                       }}
                       className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-black/60 hover:bg-black/90 text-white backdrop-blur-md flex items-center justify-center border border-white/30 transition-all shadow-lg active:scale-95 z-20"
-                      aria-label="Next Image"
+                      aria-label="Next Media"
                     >
                       <ChevronRight className="w-5 h-5 text-white" />
                     </button>
                   </>
                 )}
 
-                {/* Top Actions: Fullscreen & 4K Walkthrough */}
+                {/* Top Actions: Watch Video, Fullscreen & 4K Walkthrough */}
                 <div className="absolute top-3 right-3 flex items-center space-x-2 z-20">
+                  {videoSlideIndex !== -1 && activeMedia.type !== "youtube" && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setCurrentImageIndex(videoSlideIndex)
+                      }}
+                      className="bg-red-600/90 hover:bg-red-600 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-full shadow-md backdrop-blur-md flex items-center space-x-1 border border-red-400/40 transition-all active:scale-95"
+                      title="Watch YouTube Video Tour"
+                    >
+                      <Play className="w-3 h-3 fill-white" />
+                      <span>Video Tour</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={(e) => {
@@ -739,37 +816,62 @@ export default function PropertyDetailsClient({
                   </button>
                 </div>
 
-                {/* Bottom: Clean Photo Counter & Tap to enlarge hint */}
-                <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none z-10">
-                  <div className="bg-black/70 backdrop-blur-md text-white text-[11px] font-medium px-2.5 py-1 rounded-full border border-white/15">
-                    Photo {currentImageIndex + 1} of {property.images.length}
+                {/* Bottom: Clean Media Counter & Tap to enlarge hint (only on photo slides so player controls stay clear) */}
+                {activeMedia.type === "image" && (
+                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none z-10">
+                    <div className="bg-black/70 backdrop-blur-md text-white text-[11px] font-medium px-2.5 py-1 rounded-full border border-white/15">
+                      {videoSlideIndex !== -1 ? "Media" : "Photo"} {safeMediaIndex + 1} of {mediaItems.length}
+                    </div>
+                    <div className="bg-black/60 backdrop-blur-md text-white/80 text-[10px] font-medium px-2.5 py-1 rounded-full border border-white/10 hidden sm:block">
+                      Click to enlarge
+                    </div>
                   </div>
-                  <div className="bg-black/60 backdrop-blur-md text-white/80 text-[10px] font-medium px-2.5 py-1 rounded-full border border-white/10 hidden sm:block">
-                    Click to enlarge
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Thumbnails Row */}
               <div className="p-2 sm:p-3 bg-gray-950 border-t border-gray-800">
                 <div className="flex space-x-2.5 overflow-x-auto pb-0.5 scrollbar-thin">
-                  {property.images.map((image, index) => (
+                  {mediaItems.map((item, index) => (
                     <button
-                      key={index}
+                      key={item.type === "youtube" ? `yt-${item.youtubeId}` : `${item.src}-${index}`}
                       onClick={() => setCurrentImageIndex(index)}
                       className={`relative flex-shrink-0 w-16 h-12 sm:w-20 sm:h-14 rounded-lg overflow-hidden border-2 transition-all ${
-                        index === currentImageIndex
+                        index === safeMediaIndex
                           ? "border-rose-500 scale-105 shadow-md shadow-rose-900/40 opacity-100"
-                          : "border-transparent opacity-60 hover:opacity-100"
+                          : "border-transparent opacity-65 hover:opacity-100"
                       }`}
                     >
-                      <Image
-                        src={image}
-                        alt={`${property.title} — Architectural Gallery View ${index + 1}`}
-                        fill
-                        className="object-cover"
-                        sizes="80px"
-                      />
+                      {item.type === "youtube" ? (
+                        <>
+                          <Image
+                            src={item.thumbnailUrl}
+                            alt={`${property.title} — YouTube Video Tour`}
+                            fill
+                            className="object-cover"
+                            sizes="80px"
+                            unoptimized
+                          />
+                          <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                            <span className="w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shadow">
+                              <Play className="w-3 h-3 fill-white ml-0.5" />
+                            </span>
+                          </div>
+                          {property.coverMedia === "youtube" && (
+                            <span className="absolute top-0.5 left-0.5 bg-amber-400 text-slate-950 text-[8px] font-black uppercase px-1 rounded">
+                              Cover
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <Image
+                          src={item.src}
+                          alt={`${property.title} — Architectural Gallery View ${item.altIndex + 1}`}
+                          fill
+                          className="object-cover"
+                          sizes="80px"
+                        />
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1298,7 +1400,9 @@ export default function PropertyDetailsClient({
 
           {/* Touch-swipe horizontal carousel on mobile, clean grid on desktop */}
           <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 overflow-x-auto pb-4 snap-x snap-mandatory scrollbar-none -mx-3 px-3 sm:mx-0 sm:px-0">
-            {relatedProperties.map((relatedProperty) => (
+            {relatedProperties.map((relatedProperty) => {
+              const relatedCover = getListingCoverPreview(relatedProperty)
+              return (
               <Card
                 key={relatedProperty.id}
                 onClick={() => router.push(`/property/${relatedProperty.id}`)}
@@ -1307,15 +1411,17 @@ export default function PropertyDetailsClient({
                 <div>
                   <div className="relative aspect-[16/10] overflow-hidden bg-gray-900">
                     <Image
-                      src={relatedProperty.images[0]}
+                      src={relatedCover.src}
                       alt={relatedProperty.title}
                       fill
                       className="object-cover group-hover:scale-105 transition-transform duration-500"
                       sizes="(max-width: 768px) 80vw, 33vw"
+                      unoptimized={relatedCover.isVideoCover}
                     />
                     <Badge className="absolute top-2.5 left-2.5 bg-black/75 backdrop-blur-md text-amber-300 border border-amber-400/30 text-[10px] sm:text-xs">
                       {relatedProperty.propertyType}
                     </Badge>
+                    <ListingVideoBadge cover={relatedCover} />
                     <div className="absolute bottom-2.5 left-2.5 bg-black/85 backdrop-blur-md text-amber-200 font-extrabold text-sm sm:text-base px-2.5 py-0.5 rounded-lg border border-rose-900/40">
                       {relatedProperty.price}
                     </div>
@@ -1353,7 +1459,8 @@ export default function PropertyDetailsClient({
                   </Button>
                 </div>
               </Card>
-            ))}
+              )
+            })}
           </div>
         </div>
 
@@ -1604,7 +1711,10 @@ export default function PropertyDetailsClient({
           {/* Top bar with image info and close button */}
           <div className="flex items-center justify-between text-white z-10 py-1">
             <div className="text-xs sm:text-sm font-semibold tracking-wide truncate max-w-[80vw]">
-              {property.title} • <span className="text-amber-400">Photo {currentImageIndex + 1} of {property.images.length}</span>
+              {property.title} •{" "}
+              <span className="text-amber-400">
+                {activeMedia.type === "youtube" ? "Video Tour" : "Media"} {safeMediaIndex + 1} of {mediaItems.length}
+              </span>
             </div>
             <button
               onClick={() => setShowLightbox(false)}
@@ -1615,24 +1725,36 @@ export default function PropertyDetailsClient({
             </button>
           </div>
 
-          {/* Centered Large High-Res Image (object-contain so nothing is cropped!) */}
+          {/* Centered Large High-Res Image or Embedded Video */}
           <div
             className="relative flex-1 w-full flex items-center justify-center my-2"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative w-full h-full max-h-[78vh] flex items-center justify-center">
-              <Image
-                src={property.images[currentImageIndex] || property.images[0]}
-                alt={`${property.title} Fullview`}
-                fill
-                className="object-contain"
-                sizes="100vw"
-                priority
-              />
-            </div>
+            {activeMedia.type === "youtube" ? (
+              <div className="w-full max-w-5xl aspect-video rounded-2xl overflow-hidden shadow-2xl bg-black border border-white/15">
+                <iframe
+                  src={activeMedia.embedUrl}
+                  title={`${property.title} — YouTube Property Video Tour`}
+                  className="w-full h-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                />
+              </div>
+            ) : (
+              <div className="relative w-full h-full max-h-[78vh] flex items-center justify-center">
+                <Image
+                  src={activeMedia.src}
+                  alt={`${property.title} Fullview`}
+                  fill
+                  className="object-contain"
+                  sizes="100vw"
+                  priority
+                />
+              </div>
+            )}
 
             {/* Navigation Arrows inside Lightbox */}
-            {property.images.length > 1 && (
+            {mediaItems.length > 1 && (
               <>
                 <button
                   onClick={(e) => {
@@ -1663,17 +1785,26 @@ export default function PropertyDetailsClient({
             className="flex justify-center space-x-2 overflow-x-auto py-2 z-10"
             onClick={(e) => e.stopPropagation()}
           >
-            {property.images.map((img, idx) => (
+            {mediaItems.map((item, idx) => (
               <button
-                key={idx}
+                key={item.type === "youtube" ? `lb-yt-${item.youtubeId}` : `lb-${item.src}-${idx}`}
                 onClick={() => setCurrentImageIndex(idx)}
                 className={`relative w-14 h-10 sm:w-16 sm:h-12 rounded-lg overflow-hidden border-2 transition-all flex-shrink-0 ${
-                  idx === currentImageIndex
+                  idx === safeMediaIndex
                     ? "border-amber-400 scale-105 shadow-md shadow-amber-400/30"
                     : "border-white/20 opacity-50 hover:opacity-100"
                 }`}
               >
-                <Image src={img} alt={`Thumb ${idx + 1}`} fill className="object-cover" sizes="64px" />
+                {item.type === "youtube" ? (
+                  <>
+                    <Image src={item.thumbnailUrl} alt="Video Tour" fill className="object-cover" sizes="64px" unoptimized />
+                    <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                      <Play className="w-4 h-4 fill-white text-white" />
+                    </div>
+                  </>
+                ) : (
+                  <Image src={item.src} alt={`Thumb ${item.altIndex + 1}`} fill className="object-cover" sizes="64px" />
+                )}
               </button>
             ))}
           </div>

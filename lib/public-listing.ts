@@ -1,4 +1,5 @@
 import { LuxuryProperty } from "./luxury-properties"
+import { extractYouTubeVideoId, getYouTubeThumbnailUrl, normalizeYouTubeUrl, CoverMediaType } from "./youtube"
 
 export interface PublicImage {
   url: string
@@ -57,6 +58,10 @@ export interface PublicListing {
   amenities: StructuredAmenity[]
   images: PublicImage[]
   heroImage: PublicImage
+  youtubeUrl?: string
+  youtubeId?: string
+  coverMedia?: CoverMediaType
+  videoThumbnailUrl?: string
   description: string
   answerFirstSummary: string
   faqs: PropertyFaq[]
@@ -324,18 +329,31 @@ export function toPublicListing(raw: any): PublicListing {
       ? "rent"
       : "sale"
 
+  const youtubeId = extractYouTubeVideoId(raw.youtubeUrl) || undefined
+  const youtubeUrl = youtubeId ? normalizeYouTubeUrl(raw.youtubeUrl) : undefined
+  const videoThumbnailUrl = youtubeId ? getYouTubeThumbnailUrl(youtubeId) || undefined : undefined
+  const coverMedia: CoverMediaType =
+    raw.coverMedia === "youtube" && youtubeId ? "youtube" : "image"
+
   // Clean images with alt text
   const rawImages: string[] = Array.isArray(raw.images) && raw.images.length > 0
     ? raw.images
-    : ["/placeholder.jpg"]
+    : [videoThumbnailUrl || "/placeholder.jpg"]
 
   const images: PublicImage[] = rawImages.map((url, idx) => ({
     url,
     alt: generateImageAlt(raw.title || "Estate", raw.location || "City", raw.city || "India", idx, raw.category || "Property"),
-    isHero: idx === 0,
+    isHero: coverMedia !== "youtube" && idx === 0,
   }))
 
-  const heroImage = images[0]
+  const heroImage: PublicImage =
+    coverMedia === "youtube" && videoThumbnailUrl
+      ? {
+          url: videoThumbnailUrl,
+          alt: `${raw.title || "Estate"} — Video Cover`,
+          isHero: true,
+        }
+      : images[0]
 
   // Structured Amenities
   const rawAmenities: string[] = Array.isArray(raw.amenities) && raw.amenities.length > 0
@@ -418,6 +436,10 @@ export function toPublicListing(raw: any): PublicListing {
     amenities: structuredAmenities,
     images,
     heroImage,
+    youtubeUrl,
+    youtubeId,
+    coverMedia,
+    videoThumbnailUrl,
     description: String(raw.description || answerFirstSummary),
     answerFirstSummary,
     faqs,

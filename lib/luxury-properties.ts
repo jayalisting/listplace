@@ -33,6 +33,8 @@ export interface LuxuryProperty {
   isTrophy?: boolean
   tags: string[]
   images: string[]
+  youtubeUrl?: string
+  coverMedia?: "image" | "youtube"
   description: string
   highlights: string[]
   amenities?: string[]

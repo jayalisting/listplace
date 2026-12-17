@@ -25,6 +25,8 @@ import PropertyHeader from "@/components/property-header"
 import PropertyShareModal from "@/components/property-share-modal"
 import { LUXURY_PROPERTIES, LuxuryProperty } from "@/lib/luxury-properties"
 import { useRouter } from "next/navigation"
+import ListingVideoBadge from "@/components/listing-video-badge"
+import { getListingCoverPreview } from "@/lib/youtube"
 
 export default function IndustrialPage() {
   const router = useRouter()
@@ -206,7 +208,9 @@ export default function IndustrialPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-          {filtered.map((property) => (
+          {filtered.map((property) => {
+            const cover = getListingCoverPreview(property)
+            return (
             <Card
               key={property.id}
               onClick={() => router.push(`/property/${property.id}`)}
@@ -215,12 +219,14 @@ export default function IndustrialPage() {
               <div>
                 <div className="relative aspect-[16/10] overflow-hidden bg-slate-900">
                   <Image
-                    src={property.images[0]}
+                    src={cover.src}
                     alt={property.title}
                     fill
                     className="object-cover group-hover:scale-105 transition-transform duration-700"
                     sizes="(max-width: 768px) 100vw, 33vw"
+                    unoptimized={cover.isVideoCover}
                   />
+                  <ListingVideoBadge cover={cover} />
 
                   <div className="absolute top-3 left-3 flex items-center space-x-2">
                     <span className="px-3 py-1 rounded-full text-xs font-bold bg-purple-950/80 text-purple-300 border border-purple-500/40 backdrop-blur-md">
@@ -342,7 +348,8 @@ export default function IndustrialPage() {
                 </button>
               </div>
             </Card>
-          ))}
+            )
+          })}
         </div>
       </main>
 

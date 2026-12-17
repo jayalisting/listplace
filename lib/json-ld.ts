@@ -230,11 +230,25 @@ export function generatePropertyJsonLd(listing: PublicListing, baseUrl = "https:
   }
 
   // Combined Graph Schema
+  const videoObject =
+    listing.youtubeId && listing.youtubeUrl
+      ? {
+          "@type": "VideoObject",
+          name: `${listing.title} — Property Video Tour`,
+          description: listing.answerFirstSummary,
+          thumbnailUrl: listing.videoThumbnailUrl || listing.heroImage.url,
+          contentUrl: listing.youtubeUrl,
+          embedUrl: `https://www.youtube.com/embed/${listing.youtubeId}`,
+          uploadDate: listing.publishedAt,
+        }
+      : null
+
   return {
     "@context": "https://schema.org",
     "@graph": [
       realEstateListing,
       breadcrumbList,
+      ...(videoObject ? [videoObject] : []),
       ...(faqSchema ? [faqSchema] : []),
       {
         "@type": "RealEstateAgent",

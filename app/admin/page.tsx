@@ -47,6 +47,7 @@ import {
   ArrowUp,
   ArrowDown,
   Briefcase,
+  Play,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -57,6 +58,7 @@ import Link from "next/link"
 import Image from "next/image"
 import Footer from "@/components/footer"
 import { LuxuryProperty } from "@/lib/luxury-properties"
+import { CoverMediaType, getListingCoverPreview, normalizeYouTubeUrl } from "@/lib/youtube"
 import ImageUploadManager from "@/components/image-upload-manager"
 import PropertyShareModal from "@/components/property-share-modal"
 import AdminImageSeoManager from "@/components/admin-image-seo-manager"
@@ -128,6 +130,8 @@ export default function AdminPage() {
     purpose: "sale" | "lease" | "rent"
     visibility: "public" | "private"
     images: string[]
+    youtubeUrl: string
+    coverMedia: CoverMediaType
     description: string
     amenities: string[]
     customFaqs: { question: string; answer: string }[]
@@ -160,6 +164,8 @@ export default function AdminPage() {
     purpose: "sale",
     visibility: "public",
     images: [],
+    youtubeUrl: "",
+    coverMedia: "image",
     description: "",
     amenities: [],
     customFaqs: [],
@@ -309,7 +315,14 @@ export default function AdminPage() {
       status: item.status || "For Sale",
       purpose: (item.purpose as any) || (item.listingType === "rent" ? "lease" : "sale"),
       visibility: (item.visibility as "public" | "private") || "public",
-      images: item.images && item.images.length > 0 ? [...item.images] : ["https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80"],
+      images:
+        item.images && item.images.length > 0
+          ? [...item.images]
+          : item.youtubeUrl
+          ? []
+          : ["https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80"],
+      youtubeUrl: item.youtubeUrl || "",
+      coverMedia: item.coverMedia === "youtube" && item.youtubeUrl ? "youtube" : "image",
       description: item.description || "",
       amenities:
         item.amenities && item.amenities.length > 0
@@ -419,6 +432,9 @@ export default function AdminPage() {
   const handleSaveFullProperty = async () => {
     if (!editingProperty) return
     setIsSavingFullProperty(true)
+    const normalizedYoutubeUrl = normalizeYouTubeUrl(editPropertyForm.youtubeUrl)
+    const resolvedCoverMedia: CoverMediaType =
+      editPropertyForm.coverMedia === "youtube" && normalizedYoutubeUrl ? "youtube" : "image"
     try {
       const res = await fetch(`/api/properties/${editingProperty.id}`, {
         method: "PATCH",
@@ -443,7 +459,12 @@ export default function AdminPage() {
           status: editPropertyForm.status,
           purpose: editPropertyForm.purpose,
           visibility: editPropertyForm.visibility,
-          images: editPropertyForm.images.length > 0 ? editPropertyForm.images : editingProperty.images,
+          images:
+            editPropertyForm.images.length > 0 || normalizedYoutubeUrl
+              ? editPropertyForm.images
+              : editingProperty.images,
+          youtubeUrl: normalizedYoutubeUrl || "",
+          coverMedia: resolvedCoverMedia,
           description: editPropertyForm.description,
           amenities: editPropertyForm.amenities,
           customFaqs: editPropertyForm.customFaqs.filter((f) => f.question.trim() && f.answer.trim()),
@@ -1244,14 +1265,29 @@ export default function AdminPage() {
                 {/* Left: Thumbnail & Info */}
                 <div className="flex items-center space-x-4 min-w-0">
                   <div className="relative w-20 h-16 sm:w-24 sm:h-18 rounded-xl overflow-hidden bg-slate-900 flex-shrink-0 border border-gray-200 dark:border-gray-700">
-                    <Image
-                      src={(Array.isArray(item.images) && item.images[0]) || "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=400&q=80"}
-                      alt={item.title || "Estate Listing"}
-                      fill
-                      loading="lazy"
-                      className="object-cover"
-                      sizes="96px"
-                    />
+                    {(() => {
+                      const cover = getListingCoverPreview(item)
+                      return (
+                        <>
+                          <Image
+                            src={cover.src}
+                            alt={item.title || "Estate Listing"}
+                            fill
+                            loading="lazy"
+                            className="object-cover"
+                            sizes="96px"
+                          />
+                          {cover.hasVideo && (
+                            <span
+                              className="absolute bottom-1 right-1 bg-red-600/95 text-white rounded-full p-1 shadow"
+                              title={cover.isVideoCover ? "YouTube Video Cover" : "Includes YouTube Video"}
+                            >
+                              <Play className="w-2.5 h-2.5 fill-white" />
+                            </span>
+                          )}
+                        </>
+                      )
+                    })()}
                   </div>
 
                   <div className="min-w-0">
@@ -2465,8 +2501,20 @@ export default function AdminPage() {
                 <ImageUploadManager
                   images={editPropertyForm.images}
                   onChange={(imgs) => setEditPropertyForm({ ...editPropertyForm, images: imgs })}
-                  label="4. Property Imagery & Gallery (WebP & Image SEO)"
-                  helperText="First photo is the primary cover photo. Click 'SEO' on any thumbnail to configure Alt text, AI descriptions, or rename."
+                  youtubeUrl={editPropertyForm.youtubeUrl}
+                  onYoutubeUrlChange={(url) =>
+                    setEditPropertyForm((prev) => ({
+                      ...prev,
+                      youtubeUrl: url,
+                      coverMedia: url ? prev.coverMedia : "image",
+                    }))
+                  }
+                  coverMedia={editPropertyForm.coverMedia}
+                  onCoverMediaChange={(cover) =>
+                    setEditPropertyForm((prev) => ({ ...prev, coverMedia: cover }))
+                  }
+                  label="4. Property Imagery, YouTube Video & Cover (WebP & Image SEO)"
+                  helperText="Select any photo or the YouTube video as the primary listing cover. Click 'SEO' on any photo thumbnail to configure Alt text and metadata."
                   propertyContext={{
                     title: editPropertyForm.title,
                     location: editPropertyForm.location,

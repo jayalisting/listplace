@@ -21,6 +21,8 @@ import PropertyShareModal from "@/components/property-share-modal"
 import { LUXURY_PROPERTIES, LuxuryProperty } from "@/lib/luxury-properties"
 import { useRouter } from "next/navigation"
 import WhatsAppIcon from "@/components/whatsapp-icon"
+import ListingVideoBadge from "@/components/listing-video-badge"
+import { getListingCoverPreview } from "@/lib/youtube"
 
 const LOCATION_OPTIONS = [
   { label: "📍 All Locations", val: "all" },
@@ -410,7 +412,9 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-              {filteredProperties.map((property) => (
+              {filteredProperties.map((property) => {
+                const cover = getListingCoverPreview(property)
+                return (
                 <Card
                   key={property.id}
                   onClick={() => router.push(`/property/${property.id}`)}
@@ -420,11 +424,12 @@ export default function HomePage() {
                     {/* Image Container */}
                     <div className="relative aspect-[16/10] overflow-hidden bg-slate-900">
                       <Image
-                        src={property.images[0]}
+                        src={cover.src}
                         alt={property.title}
                         fill
                         className="object-cover group-hover:scale-105 transition-transform duration-500"
                         sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                        unoptimized={cover.isVideoCover}
                       />
 
                       {/* Property Type Badge */}
@@ -433,6 +438,8 @@ export default function HomePage() {
                           {property.propertyType}
                         </span>
                       </div>
+
+                      <ListingVideoBadge cover={cover} />
 
                       {/* Share Button */}
                       <button
@@ -498,7 +505,8 @@ export default function HomePage() {
                     </Button>
                   </div>
                 </Card>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>

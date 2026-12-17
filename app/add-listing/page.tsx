@@ -40,6 +40,7 @@ import {
   EyeOff,
   Star,
   ArrowUpDown,
+  Play,
 } from "lucide-react"
 
 import PropertyHeader from "@/components/property-header"
@@ -48,6 +49,7 @@ import ImageUploadManager from "@/components/image-upload-manager"
 import PropertyShareModal from "@/components/property-share-modal"
 import { LuxuryProperty } from "@/lib/luxury-properties"
 import { formatIndianCurrency, convertArea, AreaUnit, AREA_UNIT_LABELS } from "@/lib/indian-units"
+import { CoverMediaType, getListingCoverPreview, normalizeYouTubeUrl } from "@/lib/youtube"
 
 const CATEGORIES = [
   { id: "residential", label: "1. Residential", icon: Home, color: "text-blue-600 bg-blue-50 border-blue-200" },
@@ -486,11 +488,13 @@ export default function SimpleAddListingPage() {
   ])
   const [newAmenityInput, setNewAmenityInput] = useState("")
 
-  // Images
+  // Images, YouTube Video & Cover
   const [images, setImages] = useState<string[]>([
     "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80",
     "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80",
   ])
+  const [youtubeUrl, setYoutubeUrl] = useState("")
+  const [coverMedia, setCoverMedia] = useState<CoverMediaType>("image")
   const [imageUrlInput, setImageUrlInput] = useState("")
 
   // Custom FAQs
@@ -810,6 +814,10 @@ export default function SimpleAddListingPage() {
         specSummaryParts.length > 0 ? `Architectural specifications: ${specSummaryParts.join(", ")}.` : "Clear freehold title and unencumbered possession."
       }`
 
+      const normalizedYoutubeUrl = normalizeYouTubeUrl(youtubeUrl)
+      const resolvedCoverMedia: CoverMediaType =
+        coverMedia === "youtube" && normalizedYoutubeUrl ? "youtube" : "image"
+
       const payload = {
         title: title || `${propertyType} in ${locality}, ${city}`,
         tagline: tagline || `Exclusive ${propertyType} Portfolio • ${city}`,
@@ -838,9 +846,16 @@ export default function SimpleAddListingPage() {
         isExclusive: true,
         isTrophy: true,
         tags: [propertyType, "Vetted Freehold Title", "Admin Direct Listing", city],
-        images: images.length > 0 ? images : [
-          "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80"
-        ],
+        images:
+          images.length > 0
+            ? images
+            : normalizedYoutubeUrl
+            ? []
+            : [
+                "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80",
+              ],
+        youtubeUrl: normalizedYoutubeUrl,
+        coverMedia: resolvedCoverMedia,
         description: description || defaultDesc,
         highlights: customHighlights,
         amenities: amenities,
@@ -1116,12 +1131,24 @@ export default function SimpleAddListingPage() {
                   >
                     <div className="flex gap-3">
                       <div className="w-16 h-16 rounded-xl overflow-hidden bg-stone-200 flex-shrink-0 relative">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={prop.images?.[0] || "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=400&q=80"}
-                          alt={prop.title}
-                          className="w-full h-full object-cover"
-                        />
+                        {(() => {
+                          const cover = getListingCoverPreview(prop)
+                          return (
+                            <>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={cover.src}
+                                alt={prop.title}
+                                className="w-full h-full object-cover"
+                              />
+                              {cover.hasVideo && (
+                                <span className="absolute bottom-1 right-1 bg-red-600 text-white rounded-full p-1 shadow">
+                                  <Play className="w-2.5 h-2.5 fill-white" />
+                                </span>
+                              )}
+                            </>
+                          )
+                        })()}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
@@ -1231,6 +1258,8 @@ export default function SimpleAddListingPage() {
                     city,
                     area: `${areaValue} ${AREA_UNIT_LABELS[areaUnit]}`,
                     images,
+                    youtubeUrl: normalizeYouTubeUrl(youtubeUrl),
+                    coverMedia,
                     visibility,
                     specs: { bedrooms, bathrooms, parking, facing, floor, handoverStatus },
                   } as LuxuryProperty
@@ -1248,6 +1277,8 @@ export default function SimpleAddListingPage() {
                   setTitle("")
                   setAskingPrice(350000000)
                   setDescription("")
+                  setYoutubeUrl("")
+                  setCoverMedia("image")
                 }}
                 className="px-5 py-2.5 rounded-full bg-stone-100 text-stone-800 text-xs font-bold hover:bg-stone-200 transition border"
               >
@@ -2457,10 +2488,10 @@ export default function SimpleAddListingPage() {
                 <div>
                   <h3 className="font-serif font-bold text-sm text-stone-900 uppercase tracking-wide flex items-center gap-2">
                     <ImageIcon className="w-4 h-4 text-rose-800" />
-                    <span>Property Images & Gallery (Auto WebP Optimization)</span>
+                    <span>Property Photos, YouTube Video & Cover Selection</span>
                   </h3>
                   <p className="text-xs text-stone-500 mt-0.5">
-                    Drag & drop or select photos. Automatically converts to WebP with 85–95% file size reduction and crystal-clear visual quality.
+                    Upload photos (auto-converted to WebP), attach an optional YouTube property tour video, and choose any photo or the video as the listing cover.
                   </p>
                 </div>
               </div>
@@ -2468,8 +2499,12 @@ export default function SimpleAddListingPage() {
               <ImageUploadManager
                 images={images}
                 onChange={setImages}
-                label="Estate Gallery & Visual Assets"
-                helperText="Upload any camera or phone photo. Click 'SEO' on any thumbnail to configure Alt text, AI Search & AEO descriptions, and 301 redirects."
+                youtubeUrl={youtubeUrl}
+                onYoutubeUrlChange={setYoutubeUrl}
+                coverMedia={coverMedia}
+                onCoverMediaChange={setCoverMedia}
+                label="Estate Gallery, YouTube Video & Cover"
+                helperText="Click 'Cover' on any photo or 'Make YouTube Video Cover' to choose what appears first on listing cards and the property page."
                 propertyContext={{
                   title: title || `${propertyType} in ${locality}, ${city}`,
                   location: `${locality}, ${city}`,

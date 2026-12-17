@@ -10,6 +10,8 @@ import Link from "next/link"
 import PropertyShareModal from "@/components/property-share-modal"
 import { LUXURY_PROPERTIES, LuxuryProperty } from "@/lib/luxury-properties"
 import { useRouter } from "next/navigation"
+import ListingVideoBadge from "@/components/listing-video-badge"
+import { getListingCoverPreview } from "@/lib/youtube"
 
 export default function RelatedProperties({ currentId }: { currentId?: string }) {
   const router = useRouter()
@@ -58,7 +60,9 @@ export default function RelatedProperties({ currentId }: { currentId?: string })
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {properties.map((property) => (
+        {properties.map((property) => {
+          const cover = getListingCoverPreview(property)
+          return (
           <Card
             key={property.id}
             onClick={() => router.push(`/property/${property.id}`)}
@@ -67,12 +71,14 @@ export default function RelatedProperties({ currentId }: { currentId?: string })
             <div>
               <div className="relative aspect-[16/10] overflow-hidden bg-gray-900">
                 <Image
-                  src={property.images[0]}
+                  src={cover.src}
                   alt={property.title}
                   fill
                   className="object-cover group-hover:scale-105 transition-transform duration-500"
                   sizes="(max-width: 768px) 100vw, 33vw"
+                  unoptimized={cover.isVideoCover}
                 />
+                <ListingVideoBadge cover={cover} />
                 <Badge className={`absolute top-3 left-3 backdrop-blur-md text-xs border ${getCategoryBadge(property.category)}`}>
                   {property.propertyType}
                 </Badge>
@@ -137,7 +143,8 @@ export default function RelatedProperties({ currentId }: { currentId?: string })
               </button>
             </div>
           </Card>
-        ))}
+          )
+        })}
       </div>
 
       {sharingProperty && (

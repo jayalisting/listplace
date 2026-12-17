@@ -4,6 +4,7 @@ import { LUXURY_PROPERTIES, LuxuryProperty } from "./luxury-properties"
 import { ImageSeoData, ImageSeoSettings, DEFAULT_IMAGE_SEO_SETTINGS, createDefaultImageSeo } from "./image-seo"
 import { calculateImageSeoScore } from "./image-seo-scoring"
 import { encodeJson, decodeJson, encodeText, decodeText } from "./compress"
+import { normalizeYouTubeUrl, CoverMediaType } from "./youtube"
 
 // Global pool instance to prevent connection exhaustion in Next.js hot reload / serverless
 const globalForPg = globalThis as unknown as {
@@ -77,12 +78,19 @@ export async function initializeDatabase(): Promise<boolean> {
     const client = await pool.connect()
     try {
       // Fast path: probe whether table and updated columns are available
-      await client.query("SELECT lat FROM properties LIMIT 1")
+      await client.query("SELECT lat, youtube_url, cover_media FROM properties LIMIT 1")
       isInitialized = true
       return true
     } catch {
-      // Cold fallback: execute schema creation and initial seeding if tables do not exist
-      await runFullSchemaMigration(client)
+      try {
+        // Lightweight column upgrade for existing databases missing newer columns
+        await client.query("ALTER TABLE properties ADD COLUMN IF NOT EXISTS youtube_url TEXT;")
+        await client.query("ALTER TABLE properties ADD COLUMN IF NOT EXISTS cover_media VARCHAR(20) DEFAULT 'image';")
+        await client.query("SELECT lat, youtube_url, cover_media FROM properties LIMIT 1")
+      } catch {
+        // Cold fallback: execute schema creation and initial seeding if tables do not exist
+        await runFullSchemaMigration(client)
+      }
       isInitialized = true
       return true
     } finally {
@@ -158,6 +166,8 @@ async function runFullSchemaMigration(client: any): Promise<void> {
   await client.query("ALTER TABLE properties ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;")
   await client.query("ALTER TABLE properties ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;")
   await client.query("ALTER TABLE properties ADD COLUMN IF NOT EXISTS amenity_ids SMALLINT[] DEFAULT '{}'::smallint[];")
+  await client.query("ALTER TABLE properties ADD COLUMN IF NOT EXISTS youtube_url TEXT;")
+  await client.query("ALTER TABLE properties ADD COLUMN IF NOT EXISTS cover_media VARCHAR(20) DEFAULT 'image';")
 
   // Amenities lookup table
   await client.query(`
@@ -399,6 +409,14 @@ function mapRowToProperty(row: any, amenitiesLookup?: Map<number, string>): Luxu
       ? Number(row.coordinates.lng)
       : 72.8081
 
+  const youtubeUrl =
+    "youtube_url" in row
+      ? normalizeYouTubeUrl(row.youtube_url)
+      : normalizeYouTubeUrl(row.attributes?.youtubeUrl)
+  const rawCoverMedia = "cover_media" in row ? row.cover_media : row.attributes?.coverMedia
+  const coverMedia: CoverMediaType =
+    rawCoverMedia === "youtube" && youtubeUrl ? "youtube" : "image"
+
   return {
     id: String(row.id),
     title: row.title,
@@ -429,6 +447,8 @@ function mapRowToProperty(row: any, amenitiesLookup?: Map<number, string>): Luxu
     isTrophy: Boolean(row.is_trophy),
     tags: Array.isArray(row.tags) ? row.tags : typeof row.tags === "string" ? JSON.parse(row.tags) : [],
     images: Array.isArray(row.images) ? row.images : typeof row.images === "string" ? JSON.parse(row.images) : [],
+    youtubeUrl,
+    coverMedia,
     description: row.description || "",
     highlights: Array.isArray(row.highlights) ? row.highlights : typeof row.highlights === "string" ? JSON.parse(row.highlights) : [],
     amenities: reconstructedAmenities,
@@ -468,6 +488,7 @@ export const CARD_PROPERTY_COLUMNS = `
   price_numeric, price_suffix, location, city, state, area, carpet_area,
   bedrooms, bathrooms, parking, facing, floor, age, status, listing_type,
   rating, reviews, is_new, is_exclusive, is_trophy, tags, images,
+  youtube_url, cover_media,
   roi, coordinates, lat, lng, sub_type, purpose, ownership, visibility,
   strength_score, verification_tier, display_order, featured_home,
   amenity_ids, highlights
@@ -576,6 +597,8 @@ export async function createDbProperty(data: Partial<LuxuryProperty>): Promise<L
   // Generate ID if not provided
   const id = data.id || String(Date.now())
   const priceNumeric = data.priceNumeric || (data.price ? parseFloat(data.price.replace(/[^0-9.]/g, "")) : 20.0)
+  const youtubeUrl = normalizeYouTubeUrl(data.youtubeUrl)
+  const coverMedia: CoverMediaType = data.coverMedia === "youtube" && youtubeUrl ? "youtube" : "image"
 
   const newProperty: LuxuryProperty = {
     id,
@@ -606,9 +629,16 @@ export async function createDbProperty(data: Partial<LuxuryProperty>): Promise<L
     isExclusive: data.isExclusive ?? true,
     isTrophy: data.isTrophy ?? true,
     tags: data.tags || ["Ultra-Luxury", "Vetted Title"],
-    images: data.images && data.images.length > 0 ? data.images : [
-      "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80"
-    ],
+    images:
+      data.images && data.images.length > 0
+        ? data.images
+        : youtubeUrl
+        ? []
+        : [
+            "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80",
+          ],
+    youtubeUrl,
+    coverMedia,
     description: data.description || "Exclusive private treaty asset with premier finishes and complete legal clearance.",
     highlights: data.highlights || [
       "High-security biometric private access",
@@ -651,6 +681,8 @@ export async function createDbProperty(data: Partial<LuxuryProperty>): Promise<L
     attributes: {
       ...(data.attributes || {}),
       customFaqs: data.customFaqs || (data.attributes?.customFaqs as any) || [],
+      youtubeUrl: youtubeUrl || undefined,
+      coverMedia,
     },
     facilities: data.facilities || [],
     documents: data.documents || [],
@@ -675,13 +707,13 @@ export async function createDbProperty(data: Partial<LuxuryProperty>): Promise<L
         description, highlights, details, landmarks, seller, roi, coordinates, amenities,
         sub_type, purpose, ownership, visibility, strength_score, verification_tier,
         attributes, facilities, documents, custom_faqs, display_order, featured_home,
-        lat, lng, amenity_ids
+        lat, lng, amenity_ids, youtube_url, cover_media
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
         $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27,
         $28, $29, $30, $31, $32, $33, $34, $35, $36, $37,
         $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49,
-        $50, $51, $52
+        $50, $51, $52, $53, $54
       );
     `,
       [
@@ -737,6 +769,8 @@ export async function createDbProperty(data: Partial<LuxuryProperty>): Promise<L
         lat,
         lng,
         amenityIds,
+        newProperty.youtubeUrl || null,
+        newProperty.coverMedia || "image",
       ]
     )
 
@@ -780,11 +814,21 @@ export async function updateDbProperty(id: string, updates: Partial<LuxuryProper
     }
   }
 
+  const nextYoutubeUrl =
+    updates.youtubeUrl !== undefined
+      ? normalizeYouTubeUrl(updates.youtubeUrl)
+      : normalizeYouTubeUrl(existing.youtubeUrl)
+  const rawCoverMedia = updates.coverMedia !== undefined ? updates.coverMedia : existing.coverMedia
+  const nextCoverMedia: CoverMediaType =
+    rawCoverMedia === "youtube" && nextYoutubeUrl ? "youtube" : "image"
+
   const merged: LuxuryProperty = {
     ...existing,
     ...updates,
     id, // lock ID
     priceNumeric,
+    youtubeUrl: nextYoutubeUrl,
+    coverMedia: nextCoverMedia,
     amenities: updates.amenities !== undefined ? updates.amenities : (existing.amenities || existing.highlights || []),
     highlights: updates.highlights !== undefined ? updates.highlights : (existing.highlights || []),
     tags: updates.tags !== undefined ? updates.tags : (existing.tags || []),
@@ -802,6 +846,8 @@ export async function updateDbProperty(id: string, updates: Partial<LuxuryProper
     attributes: {
       ...(updates.attributes !== undefined ? updates.attributes : existing.attributes),
       customFaqs: updates.customFaqs !== undefined ? updates.customFaqs : (existing.customFaqs || (existing.attributes?.customFaqs as any) || []),
+      youtubeUrl: nextYoutubeUrl || undefined,
+      coverMedia: nextCoverMedia,
     },
     facilities: updates.facilities !== undefined ? updates.facilities : existing.facilities,
     documents: updates.documents !== undefined ? updates.documents : existing.documents,
@@ -866,8 +912,10 @@ export async function updateDbProperty(id: string, updates: Partial<LuxuryProper
         lat = $49,
         lng = $50,
         amenity_ids = $51,
+        youtube_url = $52,
+        cover_media = $53,
         updated_at = CURRENT_TIMESTAMP
-      WHERE id = $52
+      WHERE id = $54
       RETURNING *;
       `,
       [
@@ -922,6 +970,8 @@ export async function updateDbProperty(id: string, updates: Partial<LuxuryProper
         merged.coordinates?.lat || 18.9696,
         merged.coordinates?.lng || 72.8081,
         await syncAmenitiesToIds(client, merged.amenities),
+        merged.youtubeUrl || null,
+        merged.coverMedia || "image",
         id,
       ]
     )
