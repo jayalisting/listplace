@@ -278,6 +278,164 @@ export default function ImageUploadManager({
         </button>
       </div>
 
+      {/* YouTube Video & Cover Option (Prominently placed at top of Section 4) */}
+      {onYoutubeUrlChange && (
+        <div className="p-3.5 rounded-2xl bg-rose-50/40 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/40 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <div>
+              <label className="text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center space-x-1.5">
+                <Youtube className="w-4 h-4 text-red-600" />
+                <span>YouTube Property Video Tour (Optional)</span>
+              </label>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                Paste a YouTube video or Shorts link. You can keep it in the gallery or make it the listing cover.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Input
+              type="url"
+              value={youtubeInput}
+              onChange={(e) => handleYoutubeInputChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  handleApplyYoutubeUrl()
+                }
+              }}
+              placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+              className="h-9 text-xs rounded-xl flex-1 bg-white dark:bg-gray-900"
+            />
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                onClick={handleApplyYoutubeUrl}
+                size="sm"
+                className="h-9 px-3.5 text-xs bg-rose-900 text-white rounded-xl hover:bg-rose-950 font-bold"
+              >
+                {activeYoutubeId ? "Update Video" : "Add Video"}
+              </Button>
+              {activeYoutubeId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleRemoveYoutubeVideo}
+                  size="sm"
+                  className="h-9 px-3 text-xs rounded-xl border-red-300 text-red-700 hover:bg-red-50 dark:border-red-900/50 dark:text-red-400"
+                >
+                  <Trash2 className="w-3.5 h-3.5 mr-1" /> Remove
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {youtubeError && (
+            <div className="text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-300/40 p-2.5 rounded-xl flex items-center space-x-1.5">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{youtubeError}</span>
+            </div>
+          )}
+
+          {activeYoutubeId && activeYoutubeThumb && (
+            <div
+              className={`rounded-2xl overflow-hidden border bg-white dark:bg-gray-900 transition-all ${
+                isVideoCover
+                  ? "ring-2 ring-amber-400 border-amber-500 shadow-md"
+                  : "border-gray-200 dark:border-gray-700"
+              }`}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3 items-center">
+                <div className="sm:col-span-5 relative aspect-video rounded-xl overflow-hidden bg-black">
+                  {previewVideoPlayer && activeYoutubeEmbed ? (
+                    <iframe
+                      src={activeYoutubeEmbed}
+                      title="YouTube Property Video Preview"
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <>
+                      <Image
+                        src={activeYoutubeThumb}
+                        alt="YouTube Video Thumbnail"
+                        fill
+                        className="object-cover"
+                        unoptimized
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPreviewVideoPlayer(true)}
+                        className="absolute inset-0 bg-black/35 hover:bg-black/45 flex items-center justify-center transition"
+                        title="Preview YouTube Video"
+                      >
+                        <div className="w-11 h-11 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg">
+                          <Play className="w-5 h-5 fill-white ml-0.5" />
+                        </div>
+                      </button>
+                    </>
+                  )}
+                  {isVideoCover && (
+                    <div className="absolute top-1.5 left-1.5 bg-amber-400 text-slate-950 text-[9px] font-black uppercase px-2 py-0.5 rounded-md shadow-md flex items-center space-x-1 pointer-events-none">
+                      <Star className="w-2.5 h-2.5 fill-slate-950" />
+                      <span>Cover Page</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="sm:col-span-7 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300">
+                      YouTube ID: {activeYoutubeId}
+                    </span>
+                    <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-300">
+                      {isVideoCover ? "Currently set as Listing Cover" : "Displayed in Listing Gallery"}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                    {isVideoCover
+                      ? "Visitors see this YouTube video first as the listing cover on the property page and video thumbnail on listing cards."
+                      : "Click below to promote this YouTube video as the primary cover instead of a photo."}
+                  </p>
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {onCoverMediaChange && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onCoverMediaChange(isVideoCover ? "image" : "youtube")
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-xs ${
+                          isVideoCover
+                            ? "bg-stone-100 hover:bg-stone-200 text-stone-800 dark:bg-gray-800 dark:text-gray-200 border border-stone-300 dark:border-gray-700"
+                            : "bg-amber-400 hover:bg-amber-300 text-slate-950"
+                        }`}
+                      >
+                        <Star className={`w-3.5 h-3.5 ${isVideoCover ? "" : "fill-slate-950"}`} />
+                        <span>
+                          {isVideoCover ? "Use Cover Photo Instead" : "Make YouTube Video Cover"}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setPreviewVideoPlayer(!previewVideoPlayer)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-1.5 transition"
+                    >
+                      <Play className="w-3.5 h-3.5 text-red-600" />
+                      <span>{previewVideoPlayer ? "Show Thumbnail" : "Test Play Video"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Recommended Format & Cost Guide Banner */}
       <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-300/40 text-[11px] text-amber-950 dark:text-amber-200 flex items-start space-x-2">
         <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
@@ -462,164 +620,6 @@ export default function ImageUploadManager({
               )
             })}
           </div>
-        </div>
-      )}
-
-      {/* YouTube Video & Cover Option */}
-      {onYoutubeUrlChange && (
-        <div className="pt-3 border-t border-gray-200 dark:border-gray-800 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-            <div>
-              <label className="text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center space-x-1.5">
-                <Youtube className="w-4 h-4 text-red-600" />
-                <span>YouTube Property Video Tour (Optional)</span>
-              </label>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                Paste a YouTube video or Shorts link. You can keep it in the gallery or make it the listing cover.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Input
-              type="url"
-              value={youtubeInput}
-              onChange={(e) => handleYoutubeInputChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault()
-                  handleApplyYoutubeUrl()
-                }
-              }}
-              placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
-              className="h-9 text-xs rounded-xl flex-1 bg-white dark:bg-gray-900"
-            />
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                onClick={handleApplyYoutubeUrl}
-                size="sm"
-                className="h-9 px-3.5 text-xs bg-rose-900 text-white rounded-xl hover:bg-rose-950 font-bold"
-              >
-                {activeYoutubeId ? "Update Video" : "Add Video"}
-              </Button>
-              {activeYoutubeId && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleRemoveYoutubeVideo}
-                  size="sm"
-                  className="h-9 px-3 text-xs rounded-xl border-red-300 text-red-700 hover:bg-red-50 dark:border-red-900/50 dark:text-red-400"
-                >
-                  <Trash2 className="w-3.5 h-3.5 mr-1" /> Remove
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {youtubeError && (
-            <div className="text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-300/40 p-2.5 rounded-xl flex items-center space-x-1.5">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{youtubeError}</span>
-            </div>
-          )}
-
-          {activeYoutubeId && activeYoutubeThumb && (
-            <div
-              className={`rounded-2xl overflow-hidden border bg-white dark:bg-gray-900 transition-all ${
-                isVideoCover
-                  ? "ring-2 ring-amber-400 border-amber-500 shadow-md"
-                  : "border-gray-200 dark:border-gray-700"
-              }`}
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3 items-center">
-                <div className="sm:col-span-5 relative aspect-video rounded-xl overflow-hidden bg-black">
-                  {previewVideoPlayer && activeYoutubeEmbed ? (
-                    <iframe
-                      src={activeYoutubeEmbed}
-                      title="YouTube Property Video Preview"
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                      allowFullScreen
-                    />
-                  ) : (
-                    <>
-                      <Image
-                        src={activeYoutubeThumb}
-                        alt="YouTube Video Thumbnail"
-                        fill
-                        className="object-cover"
-                        unoptimized
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setPreviewVideoPlayer(true)}
-                        className="absolute inset-0 bg-black/35 hover:bg-black/45 flex items-center justify-center transition"
-                        title="Preview YouTube Video"
-                      >
-                        <div className="w-11 h-11 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg">
-                          <Play className="w-5 h-5 fill-white ml-0.5" />
-                        </div>
-                      </button>
-                    </>
-                  )}
-                  {isVideoCover && (
-                    <div className="absolute top-1.5 left-1.5 bg-amber-400 text-slate-950 text-[9px] font-black uppercase px-2 py-0.5 rounded-md shadow-md flex items-center space-x-1 pointer-events-none">
-                      <Star className="w-2.5 h-2.5 fill-slate-950" />
-                      <span>Cover Page</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="sm:col-span-7 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300">
-                      YouTube ID: {activeYoutubeId}
-                    </span>
-                    <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-300">
-                      {isVideoCover ? "Currently set as Listing Cover" : "Displayed in Listing Gallery"}
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                    {isVideoCover
-                      ? "Visitors see this YouTube video first as the listing cover on the property page and video thumbnail on listing cards."
-                      : "Click below to promote this YouTube video as the primary cover instead of a photo."}
-                  </p>
-
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {onCoverMediaChange && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onCoverMediaChange(isVideoCover ? "image" : "youtube")
-                        }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-xs ${
-                          isVideoCover
-                            ? "bg-stone-100 hover:bg-stone-200 text-stone-800 dark:bg-gray-800 dark:text-gray-200 border border-stone-300 dark:border-gray-700"
-                            : "bg-amber-400 hover:bg-amber-300 text-slate-950"
-                        }`}
-                      >
-                        <Star className={`w-3.5 h-3.5 ${isVideoCover ? "" : "fill-slate-950"}`} />
-                        <span>
-                          {isVideoCover ? "Use Cover Photo Instead" : "Make YouTube Video Cover"}
-                        </span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setPreviewVideoPlayer(!previewVideoPlayer)}
-                      className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-1.5 transition"
-                    >
-                      <Play className="w-3.5 h-3.5 text-red-600" />
-                      <span>{previewVideoPlayer ? "Show Thumbnail" : "Test Play Video"}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
