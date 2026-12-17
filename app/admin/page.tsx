@@ -2500,7 +2500,7 @@ export default function AdminPage() {
               <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800">
                 <ImageUploadManager
                   images={editPropertyForm.images}
-                  onChange={(imgs) => setEditPropertyForm({ ...editPropertyForm, images: imgs })}
+                  onChange={(imgs) => setEditPropertyForm((prev) => ({ ...prev, images: imgs }))}
                   youtubeUrl={editPropertyForm.youtubeUrl}
                   onYoutubeUrlChange={(url) =>
                     setEditPropertyForm((prev) => ({
